@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Directories</title>
+    <link rel="stylesheet" href="styles.css">
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <header class="app-header">
+            <button class="back-btn" onclick="navigateBack()">←</button>
+            <span id="modeTitle">Directories</span>
+            <div class="header-actions" style="margin-left: auto;">
+                <button id="viewToggle" onclick="toggleView()">Grid</button>
+            </div>
+        </header>
+        
+        <main id="directoriesContainer">
+            <!-- Directories will be rendered here -->
+        </main>
+    </div>
+    
+    <button class="fab" id="fabButton" onclick="handleFabClick()">+</button>
+    
+    <!-- Add/Edit Directory Modal -->
+    <div class="modal" id="directoryModal">
+        <div class="modal-content">
+            <h2 id="modalTitle">Add Directory</h2>
+            <input type="text" id="directoryName" placeholder="Directory Name">
+            <div class="color-picker" id="colorPicker">
+                <!-- Colors will be added dynamically -->
+            </div>
+            <div class="modal-actions">
+                <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+                <button class="btn-save" onclick="saveDirectory()">Save</button>
+            </div>
+        </div>
+    </div>
+    
+    <script src="app.js"></script>
+    <script>
+        const storage = new StorageService();
+        const params = getUrlParams();
+        let directories = [];
+        let isListView = true;
+        let selectedDirectories = [];
+        let isSelectionMode = false;
+        let currentEditingId = null;
+        let selectedColor = '#2196f3';
+        
+        const colors = ['#f44336', '#2196f3', '#4caf50', '#ff9800', '#9c27b0', '#009688', '#e91e63', '#ffc107'];
+        
+        function init() {
+            loadDirectories();
+            setupColorPicker();
+            isListView = storage.loadViewPreference();
+            
+            const modeTitle = document.getElementById('modeTitle');
+            modeTitle.textContent = `Directories - ${params.mode}`;
+            
+            // Update FAB visibility
+            if (params.mode === 'quiz') {
+                document.getElementById('fabButton').style.display = 'none';
+            }
+            
+            // Watch for real-time updates
+            storage.watchDirectories((dirs) => {
+                directories = dirs;
+                loadDirectories();
+            });
+        }
+        
+        async function loadDirectories() {
+            const allDirs = await storage.loadDirectories();
+            
+            // Ensure all directories have words and importText arrays
+            allDirs.forEach(dir => {
+                if (!dir.words) dir.words = [];
+                if (!dir.importText) dir.importText = '';
+            });
+            
+            // Create "All" directory
+            const allWords = [];
+            allDirs.forEach(dir => {
+                if (Array.isArray(dir.words)) {
+                    allWords.push(...dir.words);
+                }
+            });
+            const uniqueWords = Array.from(new Set(allWords.map(w => w.text)))
+                .map(text => allWords.find(w => w.text === text));
+            
+            const allDirectory = {
+                id: 'all',
+                name: 'All',
+                color: '#757575',
+                words: uniqueWords,
+                isEditable: false
+            };
+            
+            // Hide "All" in text mode
+            if (params.mode === 'text') {
+                directories = allDirs;
+            } else {
+                directories = [allDirectory, ...allDirs];
+            }
+            
+            renderDirectories();
+        }
+        
+        function renderDirectories() {
+            const container = document.getElementById('directoriesContainer');
+            container.className = isListView ? 'directory-list' : 'directory-grid';
+            container.innerHTML = '';
+            
+            directories.forEach((dir, index) => {
+                const item = document.createElement('div');
+                item.className = 'directory-item';
+                if (selectedDirectories.includes(dir.id)) {
+                    item.classList.add('selected');
+                }
+                
+                const icon = document.createElement('div');
+                icon.className = 'directory-icon';
+                icon.style.backgroundColor = dir.color;
+                icon.textContent = dir.id === 'all' ? '∞' : '';
+                
+                const info = document.createElement('div');
+                info.className = 'directory-info';
+                
+                const name = document.createElement('div');
+                name.className = 'directory-name';
+                name.textContent = dir.name;
+                
+                const count = document.createElement('div');
+                count.className = 'directory-count';
+                count.textContent = `${(dir.words || []).length} words`;
+                
+                info.appendChild(name);
+                info.appendChild(count);
+                
+                item.appendChild(icon);
+                item.appendChild(info);
+                
+                item.onclick = () => handleDirectoryClick(dir);
+                item.oncontextmenu = (e) => {
+                    e.preventDefault();
+                    handleDirectoryLongPress(dir);
+                };
+                
+                container.appendChild(item);
+            });
+        }
+        
+        function handleDirectoryClick(dir) {
+            if (params.mode === 'quiz' && isSelectionMode) {
+                toggleSelection(dir.id);
+            } else if (params.mode === 'quiz' && !isSelectionMode) {
+                isSelectionMode = true;
+                selectedDirectories = [dir.id];
+                updateFab();
+                renderDirectories();
+            } else {
+                navigateToMode(dir);
+            }
+        }
+        
+        function navigateToMode(dir) {
+            switch (params.mode) {
+                case 'vocabulary':
+                    window.location.href = `vocabulary.html?directoryId=${dir.id}`;
+                    break;
+                case 'text':
+                    window.location.href = `text-import.html?directoryId=${dir.id}`;
+                    break;
+                case 'quiz':
+                    const dirIds = dir.id === 'all' 
+                        ? directories.filter(d => d.id !== 'all').map(d => d.id).join(',')
+                        : dir.id;
+                    window.location.href = `quiz.html?directoryIds=${dirIds}`;
+                    break;
+            }
+        }
+        
+        function handleDirectoryLongPress(dir) {
+            if (params.mode === 'quiz') {
+                isSelectionMode = true;
+                toggleSelection(dir.id);
+            } else if (dir.isEditable !== false && dir.id !== 'all') {
+                showDirectoryOptions(dir);
+            }
+        }
+        
+        function toggleSelection(dirId) {
+            const index = selectedDirectories.indexOf(dirId);
+            if (index > -1) {
+                selectedDirectories.splice(index, 1);
+            } else {
+                selectedDirectories.push(dirId);
+            }
+            
+            if (selectedDirectories.length === 0) {
+                isSelectionMode = false;
+            }
+            
+            updateFab();
+            renderDirectories();
+        }
+        
+        function updateFab() {
+            const fab = document.getElementById('fabButton');
+            if (params.mode === 'quiz' && isSelectionMode && selectedDirectories.length > 0) {
+                fab.textContent = '✓';
+                fab.style.display = 'block';
+            } else if (params.mode !== 'quiz') {
+                fab.textContent = '+';
+                fab.style.display = 'block';
+            } else {
+                fab.style.display = 'none';
+            }
+        }
+        
+        function handleFabClick() {
+            if (params.mode === 'quiz' && isSelectionMode) {
+                startQuiz();
+            } else {
+                openAddDirectoryModal();
+            }
+        }
+        
+        function startQuiz() {
+            const dirIds = selectedDirectories.join(',');
+            window.location.href = `quiz.html?directoryIds=${dirIds}`;
+        }
+        
+        function toggleView() {
+            isListView = !isListView;
+            storage.saveViewPreference(isListView);
+            document.getElementById('viewToggle').textContent = isListView ? 'Grid' : 'List';
+            renderDirectories();
+        }
+        
+        function openAddDirectoryModal() {
+            currentEditingId = null;
+            document.getElementById('modalTitle').textContent = 'Add Directory';
+            document.getElementById('directoryName').value = '';
+            selectedColor = colors[0];
+            updateColorPicker();
+            document.getElementById('directoryModal').classList.add('active');
+        }
+        
+        function showDirectoryOptions(dir) {
+            const action = confirm(`Edit "${dir.name}"?\nOK = Edit, Cancel = Delete`);
+            if (action) {
+                editDirectory(dir);
+            } else {
+                if (confirm(`Delete "${dir.name}"?`)) {
+                    deleteDirectory(dir.id);
+                }
+            }
+        }
+        
+        function editDirectory(dir) {
+            currentEditingId = dir.id;
+            document.getElementById('modalTitle').textContent = 'Edit Directory';
+            document.getElementById('directoryName').value = dir.name;
+            selectedColor = dir.color;
+            updateColorPicker();
+            document.getElementById('directoryModal').classList.add('active');
+        }
+        
+        async function deleteDirectory(dirId) {
+            const allDirs = await storage.loadDirectories();
+            const filtered = allDirs.filter(d => d.id !== dirId);
+            await storage.saveDirectories(filtered);
+            await storage.deleteDirectory(dirId);
+            await loadDirectories();
+        }
+        
+        function setupColorPicker() {
+            const picker = document.getElementById('colorPicker');
+            colors.forEach(color => {
+                const option = document.createElement('div');
+                option.className = 'color-option';
+                option.style.backgroundColor = color;
+                option.onclick = () => {
+                    selectedColor = color;
+                    updateColorPicker();
+                };
+                picker.appendChild(option);
+            });
+        }
+        
+        function updateColorPicker() {
+            document.querySelectorAll('.color-option').forEach(opt => {
+                opt.classList.toggle('selected', opt.style.backgroundColor === selectedColor);
+            });
+        }
+        
+        function closeModal() {
+            document.getElementById('directoryModal').classList.remove('active');
+        }
+        
+        async function saveDirectory() {
+            const name = document.getElementById('directoryName').value.trim();
+            if (!name) return;
+            
+            const allDirs = await storage.loadDirectories();
+            
+            if (currentEditingId) {
+                const dir = allDirs.find(d => d.id === currentEditingId);
+                if (dir) {
+                    dir.name = name;
+                    dir.color = selectedColor;
+                }
+            } else {
+                const newDir = {
+                    id: generateId(),
+                    name: name,
+                    color: selectedColor,
+                    words: [],
+                    isEditable: true,
+                    importText: ''
+                };
+                allDirs.push(newDir);
+            }
+            
+            await storage.saveDirectories(allDirs);
+            closeModal();
+            await loadDirectories();
+        }
+        
+        function navigateBack() {
+            window.location.href = 'index.html';
+        }
+        
+        init();
+    </script>
+</body>
+</html>

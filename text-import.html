@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Import Text</title>
+    <link rel="stylesheet" href="styles.css">
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <header class="app-header">
+            <button class="back-btn" onclick="navigateBack()">←</button>
+            <span>Import Text</span>
+            <div class="header-actions" style="margin-left: auto;">
+                <button onclick="proceedToSelection()">✓</button>
+            </div>
+        </header>
+        
+        <main class="text-import-container">
+            <textarea id="textArea" class="text-import-area" placeholder="Paste text here..."></textarea>
+        </main>
+    </div>
+    
+    <button class="fab" onclick="goToVocabulary()">+</button>
+    
+    <script src="app.js"></script>
+    <script>
+        const storage = new StorageService();
+        const params = getUrlParams();
+        let debounceTimer = null;
+        let isUpdatingFromFirebase = false;
+        let unsubscribe = null;
+        
+        async function init() {
+            // Load initial import text
+            const dirs = await storage.loadDirectories();
+            const directory = dirs.find(d => d.id === params.directoryId);
+            
+            if (directory && directory.importText) {
+                document.getElementById('textArea').value = directory.importText;
+            }
+            
+            // Watch for real-time updates
+            unsubscribe = storage.watchDirectoryImportText(params.directoryId, (importText) => {
+                const textArea = document.getElementById('textArea');
+                if (importText !== textArea.value && !isUpdatingFromFirebase) {
+                    isUpdatingFromFirebase = true;
+                    const cursorPos = textArea.selectionStart;
+                    textArea.value = importText;
+                    // Restore cursor position
+                    textArea.selectionStart = cursorPos;
+                    textArea.selectionEnd = cursorPos;
+                    isUpdatingFromFirebase = false;
+                }
+            });
+            
+            // Add input listener for real-time sync
+            document.getElementById('textArea').addEventListener('input', (e) => {
+                if (isUpdatingFromFirebase) return;
+                
+                const text = e.target.value;
+                
+                // Debounce Firebase updates (500ms)
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(() => {
+                    storage.updateDirectoryImportText(params.directoryId, text);
+                }, 500);
+            });
+        }
+        
+        async function proceedToSelection() {
+            const text = document.getElementById('textArea').value.trim();
+            if (text) {
+                // Save to Firebase before navigating
+                await storage.updateDirectoryImportText(params.directoryId, text);
+                sessionStorage.setItem('importedText', text);
+                window.location.href = `text-selection.html?directoryId=${params.directoryId}`;
+            }
+        }
+        
+        function goToVocabulary() {
+            if (unsubscribe) unsubscribe();
+            window.location.href = `vocabulary.html?directoryId=${params.directoryId}`;
+        }
+        
+        function navigateBack() {
+            if (unsubscribe) unsubscribe();
+            window.history.back();
+        }
+        
+        init();
+    </script>
+</body>
+</html>

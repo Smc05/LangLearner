@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz</title>
+    <link rel="stylesheet" href="styles.css">
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <header class="app-header">
+            <button class="back-btn" onclick="navigateBack()">←</button>
+            <span>Quiz</span>
+        </header>
+        
+        <main class="quiz-container">
+            <div class="quiz-card">
+                <div class="quiz-word" id="quizWord"></div>
+                <input type="text" class="quiz-input" id="quizInput" placeholder="Type your answer...">
+                <div class="quiz-feedback" id="feedback"></div>
+            </div>
+            
+            <div class="quiz-actions">
+                <button onclick="checkAnswer()">Check</button>
+                <button onclick="skipWord()">Skip</button>
+            </div>
+            
+            <div style="text-align: center; margin-top: 20px;">
+                <p id="progress">0 / 0</p>
+            </div>
+        </main>
+    </div>
+    
+    <script src="app.js"></script>
+    <script>
+        const storage = new StorageService();
+        const params = getUrlParams();
+        
+        let allWords = [];
+        let currentWordIndex = 0;
+        let correctCount = 0;
+        let isEnglishToHungarian = Math.random() > 0.5;
+        
+        function init() {
+            loadQuizWords();
+            if (allWords.length > 0) {
+                showCurrentWord();
+            }
+            
+            document.getElementById('quizInput').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    checkAnswer();
+                }
+            });
+        }
+        
+        async function loadQuizWords() {
+            const dirIds = new URLSearchParams(window.location.search).get('directoryIds').split(',');
+            const allDirs = await storage.loadDirectories();
+            
+            dirIds.forEach(dirId => {
+                const dir = allDirs.find(d => d.id === dirId);
+                if (dir && Array.isArray(dir.words)) {
+                    allWords.push(...dir.words);
+                }
+            });
+            
+            // Shuffle words
+            allWords = allWords.sort(() => Math.random() - 0.5);
+        }
+        
+        function showCurrentWord() {
+            if (currentWordIndex >= allWords.length) {
+                showResults();
+                return;
+            }
+            
+            const word = allWords[currentWordIndex];
+            const wordElement = document.getElementById('quizWord');
+            
+            if (isEnglishToHungarian) {
+                wordElement.textContent = word.text;
+            } else {
+                wordElement.textContent = word.translation;
+            }
+            
+            document.getElementById('quizInput').value = '';
+            document.getElementById('feedback').textContent = '';
+            document.getElementById('progress').textContent = 
+                `${currentWordIndex + 1} / ${allWords.length}`;
+            
+            document.getElementById('quizInput').focus();
+        }
+        
+        function checkAnswer() {
+            const input = document.getElementById('quizInput').value.trim().toLowerCase();
+            if (!input) return;
+            
+            const word = allWords[currentWordIndex];
+            const correctAnswer = isEnglishToHungarian 
+                ? word.translation.toLowerCase()
+                : word.text.toLowerCase();
+            
+            const feedback = document.getElementById('feedback');
+            
+            if (input === correctAnswer) {
+                feedback.textContent = '✓ Correct!';
+                feedback.className = 'quiz-feedback correct';
+                correctCount++;
+                
+                setTimeout(() => {
+                    currentWordIndex++;
+                    isEnglishToHungarian = Math.random() > 0.5;
+                    showCurrentWord();
+                }, 1500);
+            } else {
+                feedback.textContent = `✗ Incorrect. Answer: ${
+                    isEnglishToHungarian ? word.translation : word.text
+                }`;
+                feedback.className = 'quiz-feedback incorrect';
+                
+                setTimeout(() => {
+                    currentWordIndex++;
+                    isEnglishToHungarian = Math.random() > 0.5;
+                    showCurrentWord();
+                }, 2500);
+            }
+        }
+        
+        function skipWord() {
+            currentWordIndex++;
+            isEnglishToHungarian = Math.random() > 0.5;
+            showCurrentWord();
+        }
+        
+        function showResults() {
+            const percentage = Math.round((correctCount / allWords.length) * 100);
+            document.querySelector('.quiz-card').innerHTML = `
+                <h2>Quiz Complete!</h2>
+                <p style="font-size: 48px; margin: 30px 0;">${percentage}%</p>
+                <p>You got ${correctCount} out of ${allWords.length} correct</p>
+            `;
+            document.querySelector('.quiz-actions').innerHTML = `
+                <button onclick="restartQuiz()">Try Again</button>
+                <button onclick="navigateBack()">Finish</button>
+            `;
+            document.getElementById('progress').textContent = '';
+        }
+        
+        function restartQuiz() {
+            currentWordIndex = 0;
+            correctCount = 0;
+            allWords = allWords.sort(() => Math.random() - 0.5);
+            
+            document.querySelector('.quiz-card').innerHTML = `
+                <div class="quiz-word" id="quizWord"></div>
+                <input type="text" class="quiz-input" id="quizInput" placeholder="Type your answer...">
+                <div class="quiz-feedback" id="feedback"></div>
+            `;
+            document.querySelector('.quiz-actions').innerHTML = `
+                <button onclick="checkAnswer()">Check</button>
+                <button onclick="skipWord()">Skip</button>
+            `;
+            
+            init();
+        }
+        
+        function navigateBack() {
+            window.location.href = 'directories.html?mode=quiz';
+        }
+        
+        init();
+    </script>
+</body>
+</html>

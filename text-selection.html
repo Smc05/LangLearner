@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Select Words</title>
+    <link rel="stylesheet" href="styles.css">
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <header class="app-header">
+            <button class="back-btn" onclick="navigateBack()">←</button>
+            <span>Select Words</span>
+            <div class="header-actions" style="margin-left: auto;">
+                <button id="sendBtn" onclick="saveSelectedWords()">✓</button>
+            </div>
+        </header>
+        
+        <main class="text-selection-container" id="textContainer">
+            <!-- Text with selectable words will be rendered here -->
+        </main>
+    </div>
+    
+    <script src="app.js"></script>
+    <script>
+        const storage = new StorageService();
+        const translator = new TranslationService();
+        const params = getUrlParams();
+        
+        let displayWords = [];
+        let selectedIndices = new Set();
+        let blockTranslations = {};
+        let isBlockTranslating = {};
+        let translationCache = {};
+        let debounceTimer = null;
+        let cacheDebounceTimer = null;
+        
+        async function init() {
+            // Load translation cache from Firebase
+            translationCache = await storage.loadTranslationCache();
+            console.log(`Loaded ${Object.keys(translationCache).length} cached translations`);
+            
+            const text = sessionStorage.getItem('importedText') || '';
+            parseText(text);
+            renderText();
+        }
+        
+        function parseText(text) {
+            const lines = text.split('\n');
+            displayWords = [];
+            
+            lines.forEach(line => {
+                if (line.trim()) {
+                    const words = line.split(/(\s+)/).filter(s => s.trim());
+                    displayWords.push(...words);
+                }
+                displayWords.push('\n');
+            });
+            
+            if (displayWords[displayWords.length - 1] === '\n') {
+                displayWords.pop();
+            }
+        }
+        
+        function renderText() {
+            const container = document.getElementById('textContainer');
+            container.innerHTML = '';
+            
+            let currentLine = [];
+            let lineStartIndex = 0;
+            
+            displayWords.forEach((word, index) => {
+                if (word === '\n') {
+                    if (currentLine.length > 0) {
+                        const lineDiv = createLine(currentLine, lineStartIndex);
+                        container.appendChild(lineDiv);
+                    }
+                    const spacer = document.createElement('div');
+                    spacer.style.height = '8px';
+                    container.appendChild(spacer);
+                    currentLine = [];
+                    lineStartIndex = index + 1;
+                } else {
+                    currentLine.push(index);
+                }
+            });
+            
+            if (currentLine.length > 0) {
+                const lineDiv = createLine(currentLine, lineStartIndex);
+                container.appendChild(lineDiv);
+            }
+        }
+        
+        function createLine(indices, startIndex) {
+            const lineDiv = document.createElement('div');
+            lineDiv.className = 'text-line';
+            
+            const space = document.createElement('div');
+            space.className = 'line-space';
+            lineDiv.appendChild(space);
+            
+            const wordWrap = document.createElement('div');
+            wordWrap.className = 'word-wrap';
+            
+            let i = 0;
+            while (i < indices.length) {
+                const index = indices[i];
+                if (selectedIndices.has(index)) {
+                    const block = findContiguousBlock(index);
+                    if (block.length > 1) {
+                        const blockDiv = createWordBlock(block);
+                        wordWrap.appendChild(blockDiv);
+                        block.forEach(idx => {
+                            const pos = indices.indexOf(idx);
+                            if (pos !== -1) indices[pos] = -1;
+                        });
+                    } else {
+                        const wordSpan = createWordElement(index);
+                        wordWrap.appendChild(wordSpan);
+                        indices[i] = -1;
+                    }
+                } else if (indices[i] !== -1) {
+                    const wordSpan = createWordElement(index);
+                    wordWrap.appendChild(wordSpan);
+                }
+                i++;
+            }
+            
+            lineDiv.appendChild(wordWrap);
+            return lineDiv;
+        }
+        
+        function createWordElement(index) {
+            const span = document.createElement('span');
+            span.className = 'word';
+            span.textContent = displayWords[index];
+            
+            if (selectedIndices.has(index)) {
+                const hasTranslation = blockTranslations[index] && blockTranslations[index] !== 'Error';
+                span.className += hasTranslation ? ' translated' : ' selected';
+                
+                if (isBlockTranslating[index] || blockTranslations[index]) {
+                    const container = document.createElement('div');
+                    container.style.position = 'relative';
+                    container.style.display = 'inline-block';
+                    
+                    const hint = document.createElement('div');
+                    hint.className = 'translation-hint';
+                    if (isBlockTranslating[index]) {
+                        hint.className += ' translating';
+                        hint.textContent = 'Translating...';
+                    } else {
+                        hint.textContent = blockTranslations[index];
+                    }
+                    
+                    container.appendChild(hint);
+                    container.appendChild(span);
+                    return container;
+                }
+            }
+            
+            span.onclick = () => toggleWordSelection(index);
+            return span;
+        }
+        
+        function createWordBlock(indices) {
+            const blockDiv = document.createElement('div');
+            blockDiv.className = 'word-block';
+            blockDiv.style.position = 'relative';
+            
+            const firstIndex = indices[0];
+            const hasTranslation = blockTranslations[firstIndex] && blockTranslations[firstIndex] !== 'Error';
+            
+            if (isBlockTranslating[firstIndex] || blockTranslations[firstIndex]) {
+                const hint = document.createElement('div');
+                hint.className = 'translation-hint';
+                if (isBlockTranslating[firstIndex]) {
+                    hint.className += ' translating';
+                    hint.textContent = 'Translating...';
+                } else {
+                    hint.textContent = blockTranslations[firstIndex];
+                }
+                blockDiv.appendChild(hint);
+            }
+            
+            const wordsWrap = document.createElement('div');
+            wordsWrap.style.display = 'flex';
+            wordsWrap.style.flexWrap = 'wrap';
+            wordsWrap.style.gap = '8px';
+            
+            indices.forEach(idx => {
+                const span = document.createElement('span');
+                span.className = 'word';
+                span.className += hasTranslation ? ' translated' : ' selected';
+                span.textContent = displayWords[idx];
+                span.onclick = () => toggleWordSelection(idx);
+                wordsWrap.appendChild(span);
+            });
+            
+            blockDiv.appendChild(wordsWrap);
+            return blockDiv;
+        }
+        
+        function toggleWordSelection(index) {
+            if (displayWords[index] === '\n') return;
+            
+            if (selectedIndices.has(index)) {
+                const block = findContiguousBlock(index);
+                block.forEach(idx => selectedIndices.delete(idx));
+            } else {
+                selectedIndices.add(index);
+            }
+            
+            printTranslationCache();
+            scheduleTranslationUpdate();
+            renderText();
+        }
+        
+        function findContiguousBlock(index) {
+            if (!selectedIndices.has(index)) return [];
+            
+            const sorted = Array.from(selectedIndices).sort((a, b) => a - b);
+            const pos = sorted.indexOf(index);
+            if (pos === -1) return [index];
+            
+            let block = [index];
+            
+            for (let i = pos - 1; i >= 0; i--) {
+                const curr = sorted[i];
+                const next = block[0];
+                if (next - curr === 1 && displayWords[curr] !== '\n' && displayWords[next] !== '\n') {
+                    block.unshift(curr);
+                } else {
+                    break;
+                }
+            }
+            
+            for (let i = pos + 1; i < sorted.length; i++) {
+                const curr = sorted[i];
+                const prev = block[block.length - 1];
+                if (curr - prev === 1 && displayWords[curr] !== '\n' && displayWords[prev] !== '\n') {
+                    block.push(curr);
+                } else {
+                    break;
+                }
+            }
+            
+            return block;
+        }
+        
+        function scheduleTranslationUpdate() {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(updateTranslations, 500);
+        }
+        
+        async function updateTranslations() {
+            const sorted = Array.from(selectedIndices).sort((a, b) => a - b);
+            const blocks = [];
+            
+            if (sorted.length > 0) {
+                let currentBlock = [sorted[0]];
+                for (let i = 1; i < sorted.length; i++) {
+                    if (sorted[i] === sorted[i-1] + 1 && 
+                        displayWords[sorted[i]] !== '\n' && 
+                        displayWords[sorted[i-1]] !== '\n') {
+                        currentBlock.push(sorted[i]);
+                    } else {
+                        blocks.push(currentBlock);
+                        currentBlock = [sorted[i]];
+                    }
+                }
+                blocks.push(currentBlock);
+            }
+            
+            // Clean up old translations
+            Object.keys(blockTranslations).forEach(key => {
+                if (!blocks.some(b => b[0] == key)) {
+                    delete blockTranslations[key];
+                    delete isBlockTranslating[key];
+                }
+            });
+            
+            // Translate new blocks
+            for (const block of blocks) {
+                const firstIndex = block[0];
+                const phrase = block.map(idx => displayWords[idx]).join(' ');
+                
+                if (isBlockTranslating[firstIndex]) continue;
+                
+                // Check cache
+                if (translationCache[phrase]) {
+                    blockTranslations[firstIndex] = translationCache[phrase];
+                    renderText();
+                    continue;
+                }
+                
+                isBlockTranslating[firstIndex] = true;
+                delete blockTranslations[firstIndex];
+                renderText();
+                
+                try {
+                    const translation = await translator.translate(phrase);
+                    translationCache[phrase] = translation;
+                    
+                    // Save to Firebase with debouncing
+                    clearTimeout(cacheDebounceTimer);
+                    cacheDebounceTimer = setTimeout(() => {
+                        storage.saveTranslation(phrase, translation);
+                    }, 1000);
+                    
+                    if (selectedIndices.has(firstIndex)) {
+                        blockTranslations[firstIndex] = translation;
+                    }
+                } catch (error) {
+                    blockTranslations[firstIndex] = 'Error';
+                } finally {
+                    delete isBlockTranslating[firstIndex];
+                    renderText();
+                }
+            }
+        }
+        
+        async function saveSelectedWords() {
+            if (selectedIndices.size === 0) return;
+            
+            const sorted = Array.from(selectedIndices).sort((a, b) => a - b);
+            const phrases = [];
+            let currentPhrase = [];
+            
+            sorted.forEach((idx, i) => {
+                if (displayWords[idx].trim()) {
+                    currentPhrase.push(displayWords[idx]);
+                }
+                
+                const isLast = i === sorted.length - 1;
+                const nextIdx = isLast ? -1 : sorted[i + 1];
+                
+                if (isLast || nextIdx !== idx + 1) {
+                    if (currentPhrase.length > 0) {
+                        phrases.push(currentPhrase.join(' '));
+                        currentPhrase = [];
+                    }
+                }
+            });
+            
+            try {
+                const translations = await translator.translateBatch(phrases);
+                
+                const storage = new StorageService();
+                const allDirs = await storage.loadDirectories();
+                const dir = allDirs.find(d => d.id === params.directoryId);
+                
+                if (dir) {
+                    // Ensure words array exists
+                    if (!dir.words) dir.words = [];
+                    
+                    phrases.forEach((phrase, i) => {
+                        if (!dir.words.some(w => w.text === phrase)) {
+                            dir.words.push({
+                                id: generateId(),
+                                text: phrase,
+                                translation: translations[i],
+                                notes: null,
+                                isLearned: false,
+                                lastReviewed: null,
+                                strength: null
+                            });
+                        }
+                    });
+                    
+                    const dirIndex = allDirs.findIndex(d => d.id === params.directoryId);
+                    allDirs[dirIndex] = dir;
+                    await storage.saveDirectories(allDirs);
+                    
+                    window.location.href = `vocabulary.html?directoryId=${params.directoryId}`;
+                }
+            } catch (error) {
+                console.error('Save error:', error);
+                alert('Error saving words');
+            }
+        }
+        
+        
+        function printTranslationCache() {
+            console.log(`=== Translation Cache (${Object.keys(translationCache).length} entries) ===`);
+            Object.entries(translationCache).forEach(([phrase, translation]) => {
+                console.log(`"${phrase}" -> "${translation}"`);
+            });
+            console.log('===========================================');
+        }
+        
+        function navigateBack() {
+            window.history.back();
+        }
+        
+        init();
+    </script>
+</body>
+</html>

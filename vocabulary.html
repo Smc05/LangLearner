@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vocabulary</title>
+    <link rel="stylesheet" href="styles.css">
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <header class="app-header">
+            <button class="back-btn" onclick="navigateBack()">←</button>
+            <span id="dirName">Vocabulary</span>
+            <div class="header-actions" style="margin-left: auto;">
+                <button onclick="switchLanguage()">⇄</button>
+            </div>
+        </header>
+        
+        <main class="vocabulary-list" id="vocabularyList">
+            <!-- Vocabulary items will be rendered here -->
+        </main>
+    </div>
+    
+    <script src="app.js"></script>
+    <script>
+        const storage = new StorageService();
+        const translator = new TranslationService();
+        const params = getUrlParams();
+        let directory = null;
+        let isEnglishToHungarian = true;
+        let words = [];
+        
+        async function init() {
+            await loadDirectory();
+            renderVocabulary();
+        }
+        
+        async function loadDirectory() {
+            const allDirs = await storage.loadDirectories();
+            directory = allDirs.find(d => d.id === params.directoryId);
+            
+            if (directory) {
+                // Ensure words array exists
+                if (!directory.words) directory.words = [];
+                
+                document.getElementById('dirName').textContent = directory.name;
+                words = [...directory.words];
+                if (directory.id !== 'all') {
+                    words.push({ 
+                        id: generateId(), 
+                        text: '', 
+                        translation: '',
+                        notes: null,
+                        isLearned: false,
+                        lastReviewed: null,
+                        strength: null
+                    });
+                }
+            }
+        }
+        
+        function renderVocabulary() {
+            const container = document.getElementById('vocabularyList');
+            container.innerHTML = '';
+            
+            words.forEach((word, index) => {
+                const item = document.createElement('div');
+                item.className = 'vocabulary-item';
+                
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.value = isEnglishToHungarian ? word.text : word.translation;
+                input.placeholder = isEnglishToHungarian ? 'English' : 'Hungarian';
+                input.readOnly = directory.id === 'all';
+                
+                const output = document.createElement('div');
+                output.className = 'output';
+                output.textContent = isEnglishToHungarian ? word.translation : word.text;
+                
+                const removeBtn = document.createElement('button');
+                removeBtn.textContent = '−';
+                removeBtn.onclick = () => removeWord(index);
+                
+                if (!input.readOnly) {
+                    input.oninput = (e) => handleInput(index, e.target.value);
+                    input.onkeydown = (e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            if (index === words.length - 1 && e.target.value.trim()) {
+                                words.push({ 
+                                    id: generateId(), 
+                                    text: '', 
+                                    translation: '',
+                                    notes: null,
+                                    isLearned: false,
+                                    lastReviewed: null,
+                                    strength: null
+                                });
+                                renderVocabulary();
+                                setTimeout(() => {
+                                    const inputs = document.querySelectorAll('.vocabulary-item input');
+                                    inputs[inputs.length - 1].focus();
+                                }, 100);
+                            } else if (index < words.length - 1) {
+                                const inputs = document.querySelectorAll('.vocabulary-item input');
+                                inputs[index + 1].focus();
+                            }
+                        }
+                    };
+                }
+                
+                item.appendChild(input);
+                item.appendChild(output);
+                
+                if (!input.readOnly && (words.length > 1 || word.text || word.translation)) {
+                    item.appendChild(removeBtn);
+                }
+                
+                container.appendChild(item);
+            });
+        }
+        
+        async function handleInput(index, value) {
+            if (isEnglishToHungarian) {
+                words[index].text = value;
+            } else {
+                words[index].translation = value;
+            }
+            
+            if (value.trim()) {
+                try {
+                    const translation = isEnglishToHungarian 
+                        ? await translator.translate(value)
+                        : await translator.translateReverse(value);
+                    
+                    if (isEnglishToHungarian) {
+                        words[index].translation = translation;
+                    } else {
+                        words[index].text = translation;
+                    }
+                    
+                    saveWords();
+                    renderVocabulary();
+                } catch (error) {
+                    console.error('Translation error:', error);
+                }
+            } else {
+                if (isEnglishToHungarian) {
+                    words[index].translation = '';
+                } else {
+                    words[index].text = '';
+                }
+                renderVocabulary();
+            }
+        }
+        
+        function removeWord(index) {
+            if (words.length > 1) {
+                words.splice(index, 1);
+                saveWords();
+                renderVocabulary();
+            } else {
+                words[0] = { 
+                    id: generateId(), 
+                    text: '', 
+                    translation: '',
+                    notes: null,
+                    isLearned: false,
+                    lastReviewed: null,
+                    strength: null
+                };
+                saveWords();
+                renderVocabulary();
+            }
+        }
+        
+        function switchLanguage() {
+            isEnglishToHungarian = !isEnglishToHungarian;
+            renderVocabulary();
+            saveWords();
+        }
+        
+        async function saveWords() {
+            if (directory.id === 'all') return;
+            
+            const validWords = words.filter(w => w.text.trim() && w.translation.trim());
+            directory.words = validWords;
+            
+            const allDirs = await storage.loadDirectories();
+            const dirIndex = allDirs.findIndex(d => d.id === directory.id);
+            if (dirIndex !== -1) {
+                allDirs[dirIndex] = directory;
+                await storage.saveDirectories(allDirs);
+            }
+        }
+        
+        function navigateBack() {
+            window.history.back();
+        }
+        
+        init();
+    </script>
+</body>
+</html>

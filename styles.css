@@ -1,0 +1,476 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    background: #1a1a1a;
+    color: #ffffff;
+    min-height: 100vh;
+}
+
+.app-container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 20px;
+}
+
+.app-header {
+    background: #212121;
+    padding: 20px;
+    border-radius: 8px;
+    margin-bottom: 30px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+}
+
+.app-header h1 {
+    font-weight: bold;
+    font-size: 28px;
+}
+
+.app-header .back-btn {
+    background: none;
+    border: none;
+    color: white;
+    font-size: 24px;
+    cursor: pointer;
+    padding: 5px 10px;
+    margin-right: 15px;
+}
+
+.app-header .header-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.app-header button {
+    background: rgba(255, 255, 255, 0.1);
+    border: none;
+    color: white;
+    padding: 8px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 16px;
+}
+
+.app-header button:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+/* Home Screen */
+.home-content {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 40px 20px;
+}
+
+.menu-card {
+    background: #2a2a2a;
+    border-radius: 15px;
+    padding: 25px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.4);
+}
+
+.menu-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.5);
+}
+
+.card-icon {
+    font-size: 48px;
+    margin-right: 20px;
+}
+
+.menu-card h2 {
+    flex: 1;
+    font-size: 24px;
+}
+
+.card-arrow {
+    font-size: 32px;
+    opacity: 0.5;
+}
+
+/* Directory Screen */
+.directories-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.view-toggle {
+    display: flex;
+    gap: 10px;
+}
+
+.directory-list, .directory-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.directory-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 20px;
+}
+
+.directory-item {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 12px;
+    padding: 20px;
+    cursor: pointer;
+    transition: all 0.3s;
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.directory-item:hover {
+    background: rgba(255, 255, 255, 0.1);
+    transform: translateY(-2px);
+}
+
+.directory-item.selected {
+    border: 2px solid #4caf50;
+}
+
+.directory-icon {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+}
+
+.directory-info {
+    flex: 1;
+}
+
+.directory-name {
+    font-size: 18px;
+    font-weight: bold;
+    margin-bottom: 5px;
+}
+
+.directory-count {
+    font-size: 14px;
+    opacity: 0.7;
+}
+
+.fab {
+    position: fixed;
+    bottom: 30px;
+    right: 30px;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: #2196f3;
+    border: none;
+    color: white;
+    font-size: 24px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(33, 150, 243, 0.4);
+    transition: transform 0.2s;
+}
+
+.fab:hover {
+    transform: scale(1.1);
+}
+
+/* Vocabulary Screen */
+.vocabulary-list {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.vocabulary-item {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 8px;
+    padding: 15px;
+    display: flex;
+    gap: 15px;
+    align-items: flex-start;
+}
+
+.vocabulary-item input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: white;
+    font-size: 16px;
+    padding: 8px;
+}
+
+.vocabulary-item input:focus {
+    outline: none;
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.vocabulary-item .output {
+    flex: 1;
+    padding: 8px;
+    opacity: 0.8;
+}
+
+.vocabulary-item button {
+    background: #f44336;
+    border: none;
+    color: white;
+    padding: 8px 12px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 18px;
+}
+
+/* Text Import Screen */
+.text-import-container {
+    height: calc(100vh - 200px);
+    display: flex;
+    flex-direction: column;
+}
+
+.text-import-area {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 20px;
+    color: white;
+    font-size: 16px;
+    resize: none;
+    font-family: inherit;
+}
+
+.text-import-area:focus {
+    outline: none;
+    border-color: #2196f3;
+}
+
+/* Text Selection Screen */
+.text-selection-container {
+    padding: 20px;
+    line-height: 2;
+}
+
+.text-line {
+    margin-bottom: 28px;
+    position: relative;
+}
+
+.line-space {
+    height: 20px;
+}
+
+.word-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.word {
+    cursor: pointer;
+    font-size: 20px;
+    color: rgba(255, 255, 255, 0.78);
+    position: relative;
+}
+
+.word.selected {
+    color: #9bdaf7;
+    font-weight: normal;
+}
+
+.word.translated {
+    color: #03a9f4;
+}
+
+.word-block {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    position: relative;
+}
+
+.translation-hint {
+    position: absolute;
+    top: -18px;
+    left: 0;
+    font-size: 12px;
+    color: #999;
+    white-space: nowrap;
+    overflow-x: auto;
+    max-width: calc(100vw - 64px);
+}
+
+.translation-hint.translating {
+    font-style: italic;
+    font-size: 10px;
+    color: #777;
+}
+
+/* Modal */
+.modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.8);
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+}
+
+.modal.active {
+    display: flex;
+}
+
+.modal-content {
+    background: #2a2a2a;
+    border-radius: 12px;
+    padding: 30px;
+    max-width: 500px;
+    width: 90%;
+}
+
+.modal-content h2 {
+    margin-bottom: 20px;
+}
+
+.modal-content input {
+    width: 100%;
+    padding: 12px;
+    margin-bottom: 20px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 4px;
+    color: white;
+    font-size: 16px;
+}
+
+.color-picker {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+}
+
+.color-option {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 3px solid transparent;
+}
+
+.color-option.selected {
+    border-color: white;
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.modal-actions button {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 16px;
+}
+
+.btn-cancel {
+    background: rgba(255, 255, 255, 0.1);
+    color: white;
+}
+
+.btn-save {
+    background: #2196f3;
+    color: white;
+}
+
+/* Quiz Screen */
+.quiz-container {
+    max-width: 600px;
+    margin: 0 auto;
+    padding: 40px 20px;
+}
+
+.quiz-card {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 12px;
+    padding: 40px;
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+.quiz-word {
+    font-size: 32px;
+    margin-bottom: 30px;
+}
+
+.quiz-input {
+    width: 100%;
+    padding: 15px;
+    font-size: 20px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    color: white;
+    text-align: center;
+}
+
+.quiz-feedback {
+    margin-top: 20px;
+    font-size: 18px;
+    font-weight: bold;
+}
+
+.quiz-feedback.correct {
+    color: #4caf50;
+}
+
+.quiz-feedback.incorrect {
+    color: #f44336;
+}
+
+.quiz-actions {
+    display: flex;
+    gap: 15px;
+    justify-content: center;
+}
+
+.quiz-actions button {
+    padding: 12px 24px;
+    font-size: 16px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    background: #2196f3;
+    color: white;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .directory-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .menu-card h2 {
+        font-size: 20px;
+    }
+}
